@@ -433,6 +433,15 @@ class PlantCapabilities(BaseModel):
         return manifest.has_capability("has_ac_config_block", self.device_type)
 
     @property
+    def has_battery_pause(self) -> bool:
+        """Return True if this DC hybrid answers HR(300-359) and accepts battery pause.
+
+        Polls the same HR(300-359) bank as `has_ac_config_block` but grants only the
+        pause registers HR318-320 for writing. See `manifest.CAPABILITIES["has_battery_pause"]`.
+        """
+        return manifest.has_capability("has_battery_pause", self.device_type)
+
+    @property
     def has_smart_load_block(self) -> bool:
         """Return True if this system exposes a readable HR(540-599) Smart Load block.
 

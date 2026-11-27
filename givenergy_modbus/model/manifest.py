@@ -184,6 +184,14 @@ CAPABILITIES: dict[str, frozenset[Model]] = {
     # both GivTCP and the official app write HR111, hass#281). Scope control routing on
     # is_ac_coupled instead; see also the consumer note on #302.
     "has_ac_config_block": frozenset({Model.AC, Model.AC_3PH, Model.ALL_IN_ONE}),
+    # DC hybrids that DO answer the HR(300-359) block and accept battery pause
+    # (HR318 mode, HR319/320 slot). Field-verified on a HYBRID_GEN3 (FD-prefix serial,
+    # ARM/DSP fw 316): the full 60-register read returns data (HR313/314 = 100,
+    # HR317 = 1, HR318-320 = pause mode/slot) and pause writes read back. Separate from
+    # has_ac_config_block on purpose: it grants only the pause registers, not the
+    # AC-output controls (HR311/313/314/317), whose meaning on a DC hybrid is unverified.
+    # HYBRID_GEN1 stays out — it times out on the block (#162).
+    "has_battery_pause": frozenset({Model.HYBRID_GEN3}),
     # Models with a *readable* Smart Load slot block at HR(540-599). Deliberately
     # empty — no model has been confirmed to return data on real hardware; HYBRID_GEN1
     # is confirmed to time out on the read (#179). Gate off until a capture confirms.
@@ -295,6 +303,9 @@ LOAD_CONFIG_RANGES: dict[str, list[RegisterRange]] = {
     # this block (#162). Confirmed present on Model.AC (hass#52 portal writes) and
     # the AIO (live poll populated these fields, #105).
     "has_ac_config_block": [RegisterRange("HR", 300, 60)],
+    # Same HR(300-359) bank, for DC hybrids with battery pause (HYBRID_GEN3). Disjoint
+    # from has_ac_config_block's model set, so the bank is never requested twice.
+    "has_battery_pause": [RegisterRange("HR", 300, 60)],
     "is_ems": [RegisterRange("HR", 2040, 36)],
 }
 
@@ -412,6 +423,15 @@ WRITE_SAFE_AC_CONFIG: frozenset[int] = frozenset(
     }
 )
 
+# Battery pause writes, gated on has_battery_pause (DC hybrids that answer HR(300-359)).
+WRITE_SAFE_PAUSE: frozenset[int] = frozenset(
+    {
+        318,  # BATTERY_PAUSE_MODE
+        319,  # BATTERY_PAUSE_SLOT_START
+        320,  # BATTERY_PAUSE_SLOT_END
+    }
+)
+
 
 def write_safe_registers(model: Model | None, arm_fw: int | None = None) -> frozenset[int]:
     """Registers this model/firmware permits at the normal (non-installer) write tier.
@@ -440,4 +460,6 @@ def write_safe_registers(model: Model | None, arm_fw: int | None = None) -> froz
         safe = WRITE_SAFE_SINGLE_PHASE
     if has_capability("has_ac_config_block", model) and not has_capability("is_three_phase", model):
         safe = safe | WRITE_SAFE_AC_CONFIG
+    if has_capability("has_battery_pause", model):
+        safe = safe | WRITE_SAFE_PAUSE
     return safe

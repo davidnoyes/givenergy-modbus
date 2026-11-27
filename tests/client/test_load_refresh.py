@@ -164,10 +164,11 @@ async def test_load_config_three_phase():
 
 
 async def test_load_config_extended_slots():
-    """Extended-slot DC-coupled model adds HR 240–299 but not HR(300-359).
+    """Extended-slot DC-coupled HYBRID_GEN3 adds HR 240–299, plus HR(300-359) for battery pause.
 
     HYBRID_GEN3 is extended-slot only above firmware 302 (#293 Slice B) — pin the
     firmware above the boundary so this test keeps exercising the extended-slot path.
+    It also has has_battery_pause, so the HR(300-359) bank is read for HR318-320.
     """
     client = _client_with_caps(Model.HYBRID_GEN3, arm_firmware_version=303)
     with patch.object(client, "_execute_reads", new_callable=AsyncMock) as mock_exec:
@@ -178,7 +179,16 @@ async def test_load_config_extended_slots():
         _hr(120, 60),
         _ir(120, 60),
         _hr(240, 60),
+        _hr(300, 60),
     ]
+
+
+async def test_load_config_hybrid_gen1_no_pause_bank():
+    """HYBRID_GEN1 times out on HR(300-359) (#162): it must not get the pause bank."""
+    client = _client_with_caps(Model.HYBRID_GEN1)
+    with patch.object(client, "_execute_reads", new_callable=AsyncMock) as mock_exec:
+        await client.load_config()
+    assert _hr(300, 60) not in _reqs(mock_exec)
 
 
 async def test_load_config_residential_aio_no_1000_range():

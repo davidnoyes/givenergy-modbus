@@ -6,6 +6,7 @@ from givenergy_modbus.model.inverter import Model
 from givenergy_modbus.model.manifest import (
     WRITE_SAFE_AC_CONFIG,
     WRITE_SAFE_EMS,
+    WRITE_SAFE_PAUSE,
     WRITE_SAFE_SINGLE_PHASE,
     WRITE_SAFE_THREE_PHASE,
     battery_energy_source,
@@ -305,6 +306,7 @@ def test_load_config_ranges_exact_values():
         "has_hv_cabinet_block": [RegisterRange("HR", 499, 12)],
         "has_peak_shaving_block": [RegisterRange("HR", 20000, 52)],
         "has_ac_config_block": [RegisterRange("HR", 300, 60)],
+        "has_battery_pause": [RegisterRange("HR", 300, 60)],
         "is_ems": [RegisterRange("HR", 2040, 36)],
     }
 
@@ -425,6 +427,22 @@ def test_write_safe_registers_model_matrix():
     assert write_safe_registers(Model.HYBRID_GEN1) == WRITE_SAFE_SINGLE_PHASE
     assert write_safe_registers(Model.AC) == WRITE_SAFE_SINGLE_PHASE | WRITE_SAFE_AC_CONFIG
     assert write_safe_registers(Model.ALL_IN_ONE) == WRITE_SAFE_SINGLE_PHASE | WRITE_SAFE_AC_CONFIG
+    assert write_safe_registers(Model.HYBRID_GEN3) == WRITE_SAFE_SINGLE_PHASE | WRITE_SAFE_PAUSE
+
+
+def test_has_battery_pause_models_and_scope():
+    """Battery pause: HYBRID_GEN3 only, and it grants HR318-320 without the AC-output controls."""
+    assert has_capability("has_battery_pause", Model.HYBRID_GEN3) is True
+    for m in (Model.HYBRID_GEN1, Model.HYBRID_GEN2, Model.HYBRID_3PH, Model.EMS):
+        assert has_capability("has_battery_pause", m) is False
+    assert WRITE_SAFE_PAUSE == frozenset({318, 319, 320})
+    assert WRITE_SAFE_PAUSE.isdisjoint(WRITE_SAFE_AC_CONFIG)
+    gen3 = write_safe_registers(Model.HYBRID_GEN3)
+    assert {318, 319, 320} <= gen3
+    for reg in (311, 313, 314, 317):  # AC-output controls stay off for a DC hybrid
+        assert reg not in gen3
+    for reg in (318, 319, 320):  # and pause stays off where it is not verified
+        assert reg not in write_safe_registers(Model.HYBRID_GEN1)
 
 
 def test_write_safe_registers_ac_3ph_no_ac_config_union():
